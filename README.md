@@ -23,21 +23,19 @@ source ~/.bashrc   # of source ~/.zshrc
 
 ## Handmatige Bash-integratie
 
-Voeg dit fragment toe aan `~/.bashrc`:
+De eenvoudigste manier is:
 
 ```bash
-projecten() {
-  local target status
-  target="$(command projecten --select-path "$@")"
-  status=$?
-  if [ "$status" -ne 0 ]; then
-    return "$status"
-  fi
-  if [ -n "$target" ]; then
-    builtin cd -- "$target" || return $?
-  fi
-}
+. /pad/naar/project-cli/shell/bash.sh
 ```
+
+Voeg dit voor nieuwe terminals toe aan `~/.bashrc`:
+
+```bash
+. /pad/naar/project-cli/shell/bash.sh
+```
+
+De gegenereerde variant gebruikt een Bash-keuzemenu en voert subcommands zoals `add`, `map`, `list`, `remove` en `edit` direct uit.
 
 De gegenereerde variant staat in `shell/bash.sh` en kan ook worden geladen met:
 
@@ -68,6 +66,7 @@ projecten() {
 ```text
 projecten                 Interactief menu
 projecten add             Project toevoegen via wizard
+projecten map             Huidige directory automatisch als project toevoegen
 projecten list            Alle projecten tonen
 projecten remove          Projectregistratie verwijderen
 projecten edit            Naam, pad of metadata wijzigen

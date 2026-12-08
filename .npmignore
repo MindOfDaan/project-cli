@@ -1,0 +1,7 @@
+AGENTS.md
+PROJECT.md
+.git/
+.github/
+node_modules/
+*.log
+*.tgz
