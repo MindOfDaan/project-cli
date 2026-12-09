@@ -50,3 +50,31 @@ test('ongeldige projectvelden en relatieve paden worden geweigerd', async (t) =>
   }));
   await assert.rejects(new ProjectStore(f.config).load(), /absoluut/);
 });
+
+test('weigert dubbele namen, control-tekens en gelijktijdige mutaties', async (t) => {
+  const f = await fixture(t); await fs.mkdir(f.projectDir);
+  const secondPath = path.join(f.dir, 'second'); await fs.mkdir(secondPath);
+  const store = new ProjectStore(f.config);
+  const first = await store.add({ name: 'Eerste', path: f.projectDir });
+  await assert.rejects(store.add({ name: ' eerste ', path: secondPath }), /projectnaam is al geregistreerd/);
+  await assert.rejects(store.update(first.id, { name: 'Tweede\nProject' }), /control-tekens/);
+  const results = await Promise.allSettled([
+    store.add({ name: 'Tweede', path: secondPath }),
+    store.update(first.id, { description: 'Gewijzigd' })
+  ]);
+  assert.equal(results.filter((result) => result.status === 'fulfilled').length, 1);
+  assert.equal(results.filter((result) => result.status === 'rejected' && /in gebruik/.test(result.reason.message)).length, 1);
+  const loaded = await store.load();
+  assert.ok(loaded.projects.length === 1 || loaded.projects.length === 2);
+  if (loaded.projects.length === 1) assert.equal(loaded.projects[0].description, 'Gewijzigd');
+  else assert.equal(loaded.projects.find((project) => project.id === first.id).description, '');
+});
+
+test('herkent een achtergebleven lock van een niet-bestaand proces', async (t) => {
+  const f = await fixture(t);
+  const store = new ProjectStore(f.config);
+  await fs.mkdir(path.dirname(f.config), { recursive: true });
+  await fs.writeFile(`${f.config}.lock`, '99999999');
+  await store.add({ name: 'Test', path: f.projectDir });
+  assert.equal((await store.load()).projects.length, 1);
+});

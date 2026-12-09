@@ -1,6 +1,6 @@
 # Projecten
 
-Een snelle centrale projectlauncher voor Linux, macOS en Windows-voorbereide terminals. De tool opent een interactief menu en verandert via Bash/Zsh-integratie de directory van de huidige shell.
+Een snelle centrale projectlauncher voor Linux en macOS-terminals. De tool opent een interactief menu en verandert via Bash/Zsh-integratie de directory van de huidige shell. Windows-configuratieopslag is voorbereid, maar een PowerShell-integratie is niet beschikbaar.
 
 ## Vereisten
 
@@ -19,7 +19,7 @@ projecten install
 source ~/.bashrc   # of source ~/.zshrc
 ```
 
-`projecten install` detecteert Bash/Zsh, voert bestaande integratieregels idempotent bij en vertelt welke configuratie is aangepast. De huidige terminal kan ook opnieuw worden gestart.
+`projecten install` detecteert Bash/Zsh, vervangt bestaande integratieregels idempotent en maakt een backup van het shellconfiguratiebestand. Onbekende shells worden niet stilzwijgend als Bash behandeld. De huidige terminal kan ook opnieuw worden gestart.
 
 ## Handmatige Bash-integratie
 
@@ -35,7 +35,7 @@ Voeg dit voor nieuwe terminals toe aan `~/.bashrc`:
 . /pad/naar/project-cli/shell/bash.sh
 ```
 
-De gegenereerde variant gebruikt een Bash-keuzemenu en voert subcommands zoals `add`, `map`, `list`, `remove` en `edit` direct uit.
+De gegenereerde variant laat voor het hoofdmenu en `open` de CLI een project selecteren, voert daarna `cd` uit in de huidige Bash-shell en voert subcommands zoals `add`, `map`, `list`, `remove` en `edit` direct uit. Het interactieve menu toont projecten in een compacte terminalkaart; kleuren worden automatisch uitgeschakeld met `NO_COLOR` of `TERM=dumb`.
 
 De gegenereerde variant staat in `shell/bash.sh` en kan ook worden geladen met:
 
@@ -45,20 +45,10 @@ De gegenereerde variant staat in `shell/bash.sh` en kan ook worden geladen met:
 
 ## Handmatige Zsh-integratie
 
-Voeg aan `~/.zshrc` toe:
+Laad het meegeleverde script vanuit `~/.zshrc`:
 
 ```bash
-projecten() {
-  local target status
-  target="$(command projecten --select-path "$@")"
-  status=$?
-  if [ "$status" -ne 0 ]; then
-    return "$status"
-  fi
-  if [ -n "$target" ]; then
-    builtin cd -- "$target" || return $?
-  fi
-}
+. /pad/naar/project-cli/shell/zsh.sh
 ```
 
 ## Gebruik
@@ -72,13 +62,20 @@ projecten remove          Projectregistratie verwijderen
 projecten edit            Naam, pad of metadata wijzigen
 projecten search <term>   Zoeken op naam, pad, beschrijving of categorie
 projecten open <naam>     Project rechtstreeks openen
-projecten install         Shellintegratie installeren
-projecten uninstall       Alleen shellintegratie verwijderen
+  projecten install         Shellintegratie installeren
+  projecten uninstall       Alleen shellintegratie verwijderen
+  projecten update          Controleren en bijwerken vanaf GitHub
 projecten help            Hulp tonen
 projecten version         Versie tonen
 ```
 
-Bij `projecten open` en het hoofdmenu wordt het geselecteerde absolute pad via `--select-path` teruggegeven aan de shellfunctie. Alleen deze modus voert via `cd` een directorywijziging uit. Menutekst en foutmeldingen staan op stderr.
+Bij `projecten open` en het hoofdmenu wordt het geselecteerde pad met een NUL-afscheiding via `--select-path` aan de shellfunctie teruggegeven. Alleen na een succesvolle selectie voert de huidige shell `cd` uit; annuleren of een fout verandert de directory niet. Menutekst en foutmeldingen staan op stderr.
+
+## Updates
+
+De geïnstalleerde versie staat in `package.json`. Bij interactief CLI-gebruik controleert Projecten maximaal eens per 24 uur de `master`-branch op GitHub; een netwerkfout blokkeert de CLI niet. Wanneer een nieuwere versie beschikbaar is, verschijnt een melding. Voer `projecten update` uit om de versie direct te controleren en na bevestiging met `git pull --ff-only` en `npm install` bij te werken.
+
+Updates werken alleen vanuit een Git-checkout met remote `origin` en branch `master`. De updater weigert lokale wijzigingen zodat ze niet worden overschreven. Beheer je versie door `package.json` bij een release te verhogen en die wijziging naar GitHub `master` te pushen. Een update installeert uitvoerbare code; gebruik dit alleen met de vertrouwde officiële repository.
 
 ## Configuratie
 
@@ -88,7 +85,7 @@ Standaard:
 - macOS: `~/Library/Application Support/projecten/projects.json`
 - Windows: gebruikers-AppData-map
 
-Voor elke wijziging wordt naast het configuratiebestand een genummerde `.bak-<tijdstempel>`-backup gemaakt. JSON wordt eerst naar een tijdelijk bestand geschreven en daarna atomair hernoemd.
+Voor elke wijziging wordt naast het configuratiebestand een `.bak-<tijdstempel>-<proces-id>`-backup gemaakt. JSON wordt eerst naar een tijdelijk bestand geschreven en daarna atomair hernoemd. Mutaties gebruiken een lockbestand zodat gelijktijdige CLI-wijzigingen niet stilzwijgend elkaars gegevens overschrijven.
 
 ## Tests
 
@@ -97,7 +94,7 @@ npm install
 npm test
 ```
 
-De tests controleren opslag, dubbele paden, beschadigde JSON, paden met spaties, niet-interactieve lijsten, zuivere selectie-output en idempotente shellconfiguratie.
+De tests controleren opslag, dubbele namen en paden, beschadigde JSON, paden met spaties en symlinks, niet-interactieve opdrachten, selectie-output, shellconfiguratie en directorywissels vanuit een echte Bash-sessie.
 
 ## Verwijderen
 
@@ -111,6 +108,6 @@ Dit verwijdert de shellregels en probeert de globale npm-koppeling te verwijdere
 ## Troubleshooting
 
 - **`projecten` werkt, maar `cd` niet:** laad `~/.bashrc` of `~/.zshrc` opnieuw en controleer of de shellfunctie is geladen met `type projecten`. Alleen een Node-binary is niet voldoende.
-- **Pad met spaties:** de shellfunctie gebruikt `builtin cd -- "$target"`; het pad hoeft niet te worden geëscaped.
+- **Pad met spaties of tabs:** de shellfunctie gebruikt NUL-afgescheiden selectie-output en `builtin cd -- "$target"`; het pad hoeft niet te worden geescaped.
 - **Configuratiefout:** herstel het aangegeven JSON bestand uit de nieuwste `.bak-*`; een beschadigd bestand wordt niet stilzwijgend overschreven.
 - **Oude shell:** open een nieuwe terminal en laad opnieuw het shellconfiguratiebestand.

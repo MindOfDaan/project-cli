@@ -3,7 +3,9 @@ import fs from 'node:fs/promises';
 
 export function normalizeProjectPath(value, cwd = process.cwd()) {
   if (!value || typeof value !== 'string') throw new Error('Voer een geldig projectpad in.');
-  const expanded = value.trim().replace(/^~(?=$|[\\/])/, process.env.HOME || '');
+  if (/[\u0000-\u001f\u007f]/.test(value)) throw new Error('Projectpaden mogen geen control-tekens bevatten.');
+  const trimmed = value.trim();
+  const expanded = trimmed.replace(/^~(?=$|[\\/])/, process.env.HOME || '');
   return path.resolve(cwd, expanded);
 }
 
@@ -15,5 +17,5 @@ export async function validateDirectory(value, cwd = process.cwd()) {
     throw error;
   }
   if (!stat.isDirectory()) throw new Error(`Pad is geen directory: ${absolute}`);
-  return absolute;
+  return fs.realpath(absolute);
 }

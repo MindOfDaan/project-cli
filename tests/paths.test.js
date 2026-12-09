@@ -21,3 +21,14 @@ test('niet-bestaand pad en bestand worden geweigerd', async (t) => {
   const file = path.join(dir, 'bestand.txt'); await fs.writeFile(file, 'x');
   await assert.rejects(validateDirectory(file, dir), /geen directory/);
 });
+
+test('normaliseert symlinks naar het canonieke projectpad en weigert control-tekens', async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'projecten-realpath-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const actual = path.join(dir, 'actual');
+  const link = path.join(dir, 'link');
+  await fs.mkdir(actual);
+  await fs.symlink(actual, link);
+  assert.equal(await validateDirectory(link), actual);
+  await assert.rejects(validateDirectory(`${actual}\n`), /control-tekens/);
+});

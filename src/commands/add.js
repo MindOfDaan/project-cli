@@ -4,19 +4,28 @@ import { formatStatus } from '../utils/terminal.js';
 
 export async function addCommand(store) {
   const config = await store.load();
-  const name = (await input({ message: 'Projectnaam:', validate: (value) => value.trim() ? true : 'Naam is verplicht.' })).trim();
-  if (config.projects.some((item) => item.name.toLowerCase() === name.toLowerCase())) {
-    const proceed = await confirm({ message: 'Deze projectnaam bestaat al. Toch een andere registratie toevoegen?', default: false });
-    if (!proceed) throw new Error('Afgebroken. Kies een andere naam.');
+  let name;
+  while (!name) {
+    const entered = (await input({ message: 'Projectnaam:', validate: (value) => value.trim() && !/[\u0000-\u001f\u007f]/.test(value) ? true : 'Vul een naam zonder control-tekens in.' })).trim();
+    if (config.projects.some((item) => item.name.toLowerCase() === entered.toLowerCase())) {
+      console.error(formatStatus('Deze projectnaam bestaat al. Kies een andere naam.', 'error'));
+      continue;
+    }
+    name = entered;
   }
 
   const defaultPath = process.cwd();
   let projectPath;
   while (!projectPath) {
     const entered = await input({ message: 'Projectpad:', default: defaultPath });
-    try { projectPath = await validateDirectory(entered); } catch (error) { console.error(formatStatus(error.message, 'error')); }
+    try {
+      projectPath = await validateDirectory(entered);
+      if (config.projects.some((item) => item.path === projectPath)) {
+        projectPath = undefined;
+        console.error(formatStatus('Dit pad is al geregistreerd. Voer een ander pad in.', 'error'));
+      }
+    } catch (error) { console.error(formatStatus(error.message, 'error')); }
   }
-  if (config.projects.some((item) => item.path === projectPath)) throw new Error('Dit pad is al geregistreerd.');
 
   const description = (await input({ message: 'Beschrijving (optioneel):' })).trim();
   const category = await select({ message: 'Categorie (optioneel):', choices: [

@@ -1,11 +1,13 @@
 import fs from 'node:fs/promises';
+import fsSync from 'node:fs';
 import readline from 'node:readline/promises';
 import tty from 'node:tty';
+import { supportsColor } from '../utils/terminal.js';
 
 export async function menuCommand(projects, selectPath = false) {
   if (!projects.length) {
     const message = 'Geen projecten opgeslagen. Gebruik: projecten add';
-    if (selectPath) console.error(message); else console.log(message);
+    console.error(message);
     return null;
   }
 
@@ -16,11 +18,22 @@ export async function menuCommand(projects, selectPath = false) {
   let selected;
   if (selectPath) {
     let ttyInput;
-    try { ttyInput = tty.ReadStream(fs.openSync('/dev/tty', 'r')); } catch {}
+    let ttyFd;
+    if (process.stdin.isTTY && typeof process.stdin.setRawMode === 'function') ttyInput = process.stdin;
+    else try {
+      ttyFd = fsSync.openSync('/dev/tty', 'r');
+      ttyInput = new tty.ReadStream(ttyFd, { autoClose: false });
+    } catch {}
     if (ttyInput && typeof ttyInput.setRawMode === 'function') {
-      selected = await rawMenu(projects, selectPath, ttyInput);
-      ttyInput.close();
+      try { selected = await rawMenu(projects, selectPath, ttyInput); }
+      finally {
+        if (ttyInput !== process.stdin) {
+          ttyInput.destroy();
+          if (ttyFd !== undefined) fsSync.closeSync(ttyFd);
+        }
+      }
     } else {
+      if (ttyFd !== undefined) fsSync.closeSync(ttyFd);
       selected = await numberedMenu(projects, selectPath);
     }
   } else if (process.stdin.isTTY && typeof process.stdin.setRawMode === 'function') {
@@ -34,10 +47,10 @@ export async function menuCommand(projects, selectPath = false) {
     const stat = await fs.stat(selected.path);
     if (!stat.isDirectory()) throw new Error();
   } catch {
-    throw new Error(`Opgeslagen directory bestaat niet meer: ${selected.path}\nGebruik 'projecten remove' of 'projecten edit'.`);
+    throw new Error(`Opgeslagen directory bestaat niet meer: ${selected.path}\nGebruik 'projecten remove' om de registratie te verwijderen of 'projecten edit' om het pad aan te passen.`);
   }
 
-  if (selectPath) process.stdout.write(selected.path + '\n');
+  if (selectPath) process.stdout.write(selected.path + '\0');
   else console.log(selected.path);
   return selected.path;
 }
@@ -45,7 +58,7 @@ export async function menuCommand(projects, selectPath = false) {
 async function numberedMenu(projects, selectPath) {
   const output = selectPath ? process.stderr : process.stdout;
   output.write('\r\nPROJECTEN\r\n');
-  projects.forEach((project, index) => output.write(`${index + 1}. ${project.name}  ${project.path}\r\n`));
+  projects.forEach((project, index) => output.write(`${index + 1}. ${truncate(`${project.name}  ${project.path}`, (output.columns || 80) - 4)}\r\n`));
   const rl = readline.createInterface({ input: process.stdin, output });
   try {
     const answer = (await rl.question('Kies nummer of typ projectnaam (Esc/Ctrl+C om af te sluiten): ')).trim();
@@ -64,21 +77,50 @@ async function numberedMenu(projects, selectPath) {
 function rawMenu(projects, selectPath, input = process.stdin) {
   return new Promise((resolve, reject) => {
     const output = selectPath ? process.stderr : process.stdout;
+    const color = supportsColor(output);
+    const paint = (code, text) => color ? `\x1b[${code}m${text}\x1b[0m` : text;
     let index = 0;
+    let finished = false;
 
     const cleanup = () => {
+      if (finished) return;
+      finished = true;
       if (input.isRaw) input.setRawMode(false);
       input.removeListener('data', onData);
-      output.write('\x1b[?25h');
+      input.pause();
+      output.write('\x1b[?25h\r\n');
     };
 
     const render = () => {
-      const lines = ['\x1b[2J\x1b[H', 'PROJECTEN', 'Kies een project om te openen', ''];
+      const width = Math.max(34, Math.min(88, (output.columns || process.stdout.columns || 80) - 2));
+      const inner = width - 4;
+      const border = (text) => paint('2;36', text);
+      const top = `╭${'─'.repeat(width - 2)}╮`;
+      const bottom = `╰${'─'.repeat(width - 2)}╯`;
+      const row = (text) => `${border('│')} ${padVisible(text, inner, color)} ${border('│')}`;
+      const lines = [
+        '\x1b[2J\x1b[H',
+        paint('2;36', top),
+        row(`${paint('1;38;5;81', 'PROJECTEN')} ${paint('2', '·')} ${paint('2', 'PROJECTLAUNCHER')}`),
+        row(paint('2', 'Selecteer een project om verder te gaan')),
+        paint('2;36', `├${'─'.repeat(width - 2)}┤`)
+      ];
       projects.forEach((project, i) => {
-        const prefix = i === index ? '  > ' : '    ';
-        lines.push(`${prefix}${project.name}  ${project.path}`);
+        const selected = i === index;
+        const marker = selected ? paint('1;38;5;42', ' ❯ ') : '   ';
+        const name = sanitizeTerminal(project.name);
+        const projectPath = sanitizeTerminal(project.path);
+        const nameWidth = Math.max(10, Math.min(inner - 4, Math.floor(inner * 0.42)));
+        const pathWidth = Math.max(8, inner - nameWidth - 4);
+        const label = `${truncate(name, nameWidth)}  ${paint('2', truncate(projectPath, pathWidth))}`;
+        lines.push(`${border('│')} ${marker}${padVisible(label, inner - 3, color)} ${border('│')}`);
       });
-      lines.push('', '↑/↓ Navigeren   Enter Openen   Esc Afsluiten');
+      lines.push(
+        paint('2;36', `├${'─'.repeat(width - 2)}┤`),
+        row(`${paint('1;37', '↑/↓')} navigeren   ${paint('1;37', 'Enter')} openen   ${paint('1;37', 'Esc')} sluiten`),
+        row(paint('2', `${projects.length} ${projects.length === 1 ? 'project' : 'projecten'} beschikbaar`)),
+        paint('2;36', bottom)
+      );
       output.write(lines.join('\r\n'));
     };
 
@@ -101,22 +143,39 @@ function rawMenu(projects, selectPath, input = process.stdin) {
         escapeBuffer = '';
       }
 
+      if (chunk.includes('\x1b') || chunk.includes('\x03') || chunk.includes('\x04')) {
+        cleanup();
+        resolve(null);
+        return;
+      }
       if (chunk.includes('\r') || chunk.includes('\n')) {
         cleanup();
         resolve(projects[index]);
         return;
       }
-      if (chunk.includes('\x1b') || chunk.includes('\x03')) {
-        cleanup();
-        resolve(null);
-        return;
-      }
     };
 
     if (input.setRawMode) input.setRawMode(true);
-    input.resume();
+    input.on('data', onData);
     output.write('\x1b[?25l');
     render();
-    input.on('data', onData);
+    input.resume();
   });
+}
+
+function truncate(value, width) {
+  const clean = sanitizeTerminal(value);
+  const chars = Array.from(clean);
+  if (chars.length <= width) return clean;
+  return `${chars.slice(0, Math.max(1, width - 1)).join('')}…`;
+}
+
+function sanitizeTerminal(value) {
+  return String(value).replace(/[\u0000-\u001f\u007f\u001b]/g, ' ');
+}
+
+function padVisible(value, width, color) {
+  const visible = color ? value.replace(/\x1b\[[0-9;]*m/g, '') : value;
+  const length = Array.from(visible).length;
+  return `${value}${' '.repeat(Math.max(0, width - length))}`;
 }

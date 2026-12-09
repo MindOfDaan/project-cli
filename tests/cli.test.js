@@ -16,7 +16,7 @@ test('list werkt niet-interactief', async (t) => {
   assert.match(stdout, /Geen projecten/);
 });
 
-test('open --select-path geeft alleen een absoluut pad met spaties terug', async (t) => {
+test('open --select-path geeft alleen een NUL-afgescheiden absoluut pad terug', async (t) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'projecten-open-')); t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const projectDir = path.join(dir, 'project met spaties'); await fs.mkdir(projectDir);
   const configDir = path.join(dir, 'config'); await fs.mkdir(configDir);
@@ -24,7 +24,7 @@ test('open --select-path geeft alleen een absoluut pad met spaties terug', async
   await fs.writeFile(path.join(configDir, 'projecten', 'projects.json'), JSON.stringify({ version: 1, projects: [{ id: '1', name: 'Mijn App', path: projectDir }] }));
   const env = { ...process.env, XDG_CONFIG_HOME: configDir };
   const { stdout } = await exec(process.execPath, [cli, 'open', 'Mijn App', '--select-path'], { env });
-  assert.equal(stdout, `${projectDir}\n`);
+  assert.equal(stdout, `${projectDir}\0`);
 });
 
 test('open weigert gedeeltelijke en niet-bestaande directorykeuzes', async (t) => {
@@ -51,4 +51,11 @@ test('map voegt de huidige directory automatisch toe', async (t) => {
   assert.equal(config.projects.length, 1);
   assert.equal(config.projects[0].name, 'test-project');
   assert.equal(config.projects[0].path, projectDir);
+});
+
+test('open zonder projectnaam wordt geweigerd', async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'projecten-open-empty-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const env = { ...process.env, XDG_CONFIG_HOME: dir };
+  await assert.rejects(exec(process.execPath, [cli, 'open'], { env }), /Gebruik: projecten open/);
 });

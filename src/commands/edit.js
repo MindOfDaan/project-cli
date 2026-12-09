@@ -11,10 +11,24 @@ export async function editCommand(store, projects) {
   ] });
   let value;
   if (field === 'path') {
-    while (!value) { const entered = await input({ message: 'Nieuw projectpad:', default: project.path }); try { value = await validateDirectory(entered); } catch (error) { console.error(formatStatus(error.message, 'error')); } }
+    while (!value) {
+      const entered = await input({ message: 'Nieuw projectpad:', default: project.path });
+      try {
+        value = await validateDirectory(entered);
+        if (projects.some((other) => other.id !== id && other.path === value)) {
+          value = undefined;
+          console.error(formatStatus('Dit pad is al geregistreerd. Voer een ander pad in.', 'error'));
+        }
+      } catch (error) { console.error(formatStatus(error.message, 'error')); }
+    }
   } else if (field === 'description') value = (await input({ message: 'Beschrijving:', default: project.description || '' })).trim();
   else if (field === 'category') value = (await input({ message: 'Categorie:', default: project.category || '' })).trim();
-  else value = (await input({ message: 'Nieuwe naam:', default: project.name, validate: (item) => item.trim() ? true : 'Naam is verplicht.' })).trim();
+  else {
+    value = (await input({
+      message: 'Nieuwe naam:', default: project.name,
+      validate: (item) => item.trim() && !/[\u0000-\u001f\u007f]/.test(item) && !projects.some((other) => other.id !== id && other.name.toLowerCase() === item.trim().toLowerCase()) ? true : 'Naam is verplicht en moet uniek zijn.'
+    })).trim();
+  }
   if (!await confirm({ message: 'Wijziging opslaan?', default: true })) throw new Error('Afgebroken.');
   await store.update(id, { [field]: value });
   console.error(formatStatus('Project bijgewerkt.', 'success'));
