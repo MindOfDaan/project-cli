@@ -8,10 +8,16 @@ import { searchCommand } from './commands/search.js';
 import { installCommand, uninstallCommand } from './commands/install.js';
 import { confirm } from '@inquirer/prompts';
 import { checkForUpdate, checkForUpdateCached, readInstalledVersion, updateFromGitHub } from './services/update.js';
+import { doctorCommand } from './commands/doctor.js';
+import { recentCommand } from './commands/recent.js';
+import { hubCommand } from './commands/hub.js';
+import { writeSync } from 'node:fs';
 
 export async function run(argv, rootDir) {
-  const selectPath = argv.includes('--select-path');
-  const args = argv.filter((arg) => arg !== '--select-path');
+  const selectPathFd = argv.includes('--select-path-fd=3');
+  const selectPath = argv.includes('--select-path') || selectPathFd;
+  const args = argv.filter((arg) => arg !== '--select-path' && arg !== '--select-path-fd=3');
+  const pathOutput = selectPathFd ? { write: (value) => writeSync(3, value) } : process.stdout;
   const command = args[0];
   const store = new ProjectStore();
 
@@ -23,6 +29,7 @@ export async function run(argv, rootDir) {
   }
   if (command === 'install') { await installCommand(rootDir); return 0; }
   if (command === 'uninstall') { await uninstallCommand(rootDir); return 0; }
+  if (command === 'doctor') return doctorCommand(rootDir, store);
   if (command === 'update') {
     const currentVersion = await readInstalledVersion(rootDir);
     let update;
@@ -43,8 +50,11 @@ export async function run(argv, rootDir) {
 
   const config = await store.load();
   const projects = config.projects;
-  if (!command) { await menuCommand(projects, selectPath); return 0; }
+  if (command === 'menu') return hubCommand(rootDir, store, pathOutput);
+  if (!command) { await menuCommand(projects, selectPath, store, pathOutput); return 0; }
   if (command === 'add') { await addCommand(store); return 0; }
+  if (command === 'favorite') { await favoriteCommand(store, projects, args.slice(1).join(' ')); return 0; }
+  if (command === 'recent') { recentCommand(projects); return 0; }
   if (command === 'map') {
     const fs = await import('node:fs/promises');
     const path = await import('node:path');
@@ -83,10 +93,26 @@ export async function run(argv, rootDir) {
     } catch {
       throw new Error(`Opgeslagen directory bestaat niet meer: ${project.path}`);
     }
-    if (selectPath) process.stdout.write(project.path + '\0'); else console.log(project.path);
+    await store.recordOpened(project.id);
+    if (selectPath) pathOutput.write(project.path + '\0'); else console.log(project.path);
     return 0;
   }
   throw new Error(`Onbekend commando: ${command}`);
+}
+
+async function favoriteCommand(store, projects, term) {
+  const search = term.trim().toLocaleLowerCase();
+  if (!search) throw new Error('Gebruik: projecten favorite <naam>');
+  const exact = projects.find((project) => project.name.toLocaleLowerCase() === search);
+  const matches = exact ? [exact] : projects.filter((project) =>
+    project.name.toLocaleLowerCase().includes(search) || project.path.toLocaleLowerCase().includes(search)
+  );
+  if (!matches.length) throw new Error(`Project niet gevonden: ${term}`);
+  if (matches.length > 1) throw new Error(`Meerdere projecten gevonden voor '${term}'. Gebruik een volledigere naam.`);
+  const project = matches[0];
+  const favorite = !project.favorite;
+  await store.update(project.id, { favorite });
+  console.log(`Project '${project.name}' ${favorite ? 'toegevoegd aan' : 'verwijderd uit'} favorieten.`);
 }
 
 async function printUpdateNotice(rootDir) {
@@ -106,8 +132,11 @@ function printHelp() {
 
 Gebruik:
   projecten             Interactief projectmenu
+  projecten menu         Hoofdmenu met alle functies
   projecten add         Project toevoegen
   projecten map         Huidige directory als project toevoegen
+  projecten favorite <naam> Favoriet aan/uit zetten
+  projecten recent      Recent geopende projecten tonen
   projecten list        Alle projecten tonen
   projecten remove      Projectregistratie verwijderen
   projecten edit        Projectmetadata wijzigen
@@ -115,9 +144,10 @@ Gebruik:
   projecten open <naam> Project direct openen
   projecten install     Shellintegratie installeren
   projecten uninstall   Shellintegratie verwijderen
+  projecten doctor      Installatie en projectpaden controleren
   projecten update      Controleren en bijwerken vanaf GitHub
   projecten help        Deze hulp tonen
   projecten version     Versie tonen
 
-Shellintegratie wijzigt de huidige directory; gebruik de installatiecommissie.`);
+Shellintegratie wijzigt de huidige directory; installeer de shellintegratie met 'projecten install'.`);
 }

@@ -21,6 +21,30 @@ test('maakt configuratie aan en voegt project toe', async (t) => {
   assert.ok(reloaded.projects[0].id);
 });
 
+test('favoriet en recent geopend worden opgeslagen zonder updatedAt of backup te wijzigen', async (t) => {
+  const f = await fixture(t); await fs.mkdir(f.projectDir);
+  const store = new ProjectStore(f.config);
+  const project = await store.add({ name: 'Favoriet', path: f.projectDir });
+  await store.update(project.id, { favorite: true });
+  const updatedAt = (await store.load()).projects[0].updatedAt;
+  await store.recordOpened(project.id);
+  const saved = (await store.load()).projects[0];
+  assert.equal(saved.favorite, true);
+  assert.ok(saved.lastOpenedAt);
+  assert.equal(saved.updatedAt, updatedAt);
+  assert.equal((await fs.readdir(path.dirname(f.config))).filter((name) => name.includes('.bak-')).length, 2);
+});
+
+test('weigert ongeldige favoriet- en recentvelden', async (t) => {
+  const f = await fixture(t);
+  await fs.mkdir(path.dirname(f.config), { recursive: true });
+  await fs.writeFile(f.config, JSON.stringify({
+    version: 1,
+    projects: [{ id: '1', name: 'Test', path: f.projectDir, favorite: 'ja' }]
+  }));
+  await assert.rejects(new ProjectStore(f.config).load(), /favorite.*boolean/);
+});
+
 test('weigert dubbel pad, bewerkt en verwijdert', async (t) => {
   const f = await fixture(t); await fs.mkdir(f.projectDir);
   const store = new ProjectStore(f.config);

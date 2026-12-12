@@ -35,7 +35,7 @@ Voeg dit voor nieuwe terminals toe aan `~/.bashrc`:
 . /pad/naar/project-cli/shell/bash.sh
 ```
 
-De gegenereerde variant laat voor het hoofdmenu en `open` de CLI een project selecteren, voert daarna `cd` uit in de huidige Bash-shell en voert subcommands zoals `add`, `map`, `list`, `remove` en `edit` direct uit. Het interactieve menu toont projecten in een compacte terminalkaart; kleuren worden automatisch uitgeschakeld met `NO_COLOR` of `TERM=dumb`.
+De gegenereerde variant laat voor het hoofdmenu en `open` de CLI een project selecteren, voert daarna `cd` uit in de huidige Bash-shell en voert subcommands direct uit. Het interactieve menu ondersteunt typen om te filteren, `*` om een favoriet aan/uit te zetten en toont categorie, beschrijving en recent gebruik. Favorieten en recent geopende projecten staan bovenaan. Kleuren worden automatisch uitgeschakeld met `NO_COLOR` of `TERM=dumb`.
 
 De gegenereerde variant staat in `shell/bash.sh` en kan ook worden geladen met:
 
@@ -55,21 +55,31 @@ Laad het meegeleverde script vanuit `~/.zshrc`:
 
 ```text
 projecten                 Interactief menu
+projecten menu            Hoofdmenu met alle functies
 projecten add             Project toevoegen via wizard
 projecten map             Huidige directory automatisch als project toevoegen
+projecten favorite <naam> Favoriet aan/uit zetten
+projecten recent          Recent geopende projecten tonen
 projecten list            Alle projecten tonen
 projecten remove          Projectregistratie verwijderen
 projecten edit            Naam, pad of metadata wijzigen
 projecten search <term>   Zoeken op naam, pad, beschrijving of categorie
 projecten open <naam>     Project rechtstreeks openen
   projecten install         Shellintegratie installeren
-  projecten uninstall       Alleen shellintegratie verwijderen
-  projecten update          Controleren en bijwerken vanaf GitHub
+projecten uninstall       Alleen shellintegratie verwijderen
+projecten doctor          Installatie, configuratie en projectpaden controleren
+projecten update          Controleren en bijwerken vanaf GitHub
 projecten help            Hulp tonen
 projecten version         Versie tonen
 ```
 
-Bij `projecten open` en het hoofdmenu wordt het geselecteerde pad met een NUL-afscheiding via `--select-path` aan de shellfunctie teruggegeven. Alleen na een succesvolle selectie voert de huidige shell `cd` uit; annuleren of een fout verandert de directory niet. Menutekst en foutmeldingen staan op stderr.
+Bij het snelle menu en `projecten open` wordt het geselecteerde pad met een NUL-afscheiding via `--select-path` aan de shellfunctie teruggegeven. Het hoofdmenu gebruikt een apart file descriptor voor het pad, zodat interactieve prompts de selectie niet kunnen vervuilen. Alleen na een succesvolle selectie voert de huidige shell `cd` uit; annuleren of een fout verandert de directory niet. De laatste opening wordt lokaal opgeslagen, zodat het menu recente projecten kan sorteren.
+
+In het interactieve menu kun je direct typen om op projectnaam, pad, categorie of beschrijving te filteren. Gebruik `Backspace` om de zoekterm aan te passen, `↑`/`↓` om te navigeren, `Enter` om te openen, `*` om de geselecteerde favoriet te markeren en `Esc` om af te sluiten. De snelste manier om een favoriet te beheren zonder menu is `projecten favorite <naam>`.
+
+`projecten menu` opent een centraal menu met alle projectbeheerfuncties, diagnose en installatie-/updateacties. Kies **Project openen** om vanuit dit menu een map te selecteren; de shell springt daarna naar die map. `projecten` zonder subcommand blijft het snelle projectkeuzemenu.
+
+`projecten doctor` controleert de Node.js-versie, de configuratie, geregistreerde projectmappen en de shellintegratie. Een ontbrekende projectmap wordt gemeld, maar niet automatisch uit de registratie verwijderd.
 
 ## Updates
 

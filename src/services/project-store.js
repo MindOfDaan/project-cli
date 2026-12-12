@@ -37,6 +37,12 @@ export function validateConfig(data) {
         throw new Error(`Ongeldig projectveld '${field}': waarde moet tekst zijn.`);
       }
     }
+    if (project.favorite !== undefined && typeof project.favorite !== 'boolean') {
+      throw new Error("Ongeldig projectveld 'favorite': waarde moet boolean zijn.");
+    }
+    if (project.lastOpenedAt !== undefined && typeof project.lastOpenedAt !== 'string') {
+      throw new Error("Ongeldig projectveld 'lastOpenedAt': waarde moet tekst zijn.");
+    }
     const normalizedName = project.name.trim().toLocaleLowerCase();
     if (seenPaths.has(project.path) || seenIds.has(project.id) || seenNames.has(normalizedName)) {
       throw new Error('Ongeldige configuratie: dubbele id, naam of pad gevonden.');
@@ -157,6 +163,17 @@ export class ProjectStore {
       config.projects[index] = { ...config.projects[index], ...changes, updatedAt: new Date().toISOString() };
       await this.writeConfig(validateConfig(config), true);
       return config.projects[index];
+    });
+  }
+
+  async recordOpened(id) {
+    return this.withLock(async () => {
+      const config = await this.load();
+      const project = config.projects.find((item) => item.id === id);
+      if (!project) throw new Error('Project niet gevonden.');
+      project.lastOpenedAt = new Date().toISOString();
+      await this.writeConfig(validateConfig(config), false);
+      return project;
     });
   }
 

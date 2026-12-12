@@ -155,8 +155,15 @@ Implementeer naast de verplichte commands ook:
   ----------------------------------- -----------------------------------
   `projecten`                         Open interactief keuzemenu
 
+  `projecten menu`                    Open het hoofdmenu met alle functies
+
   `projecten add`                     Open wizard om project toe te
                                       voegen
+
+  `projecten favorite <naam>`         Zet de favorietstatus van een
+                                      project aan of uit
+
+  `projecten recent`                  Toon recent geopende projecten
 
   `projecten list`                    Toon alle projecten als tekstlijst
 
@@ -168,6 +175,9 @@ Implementeer naast de verplichte commands ook:
 
   `projecten search <term>`           Zoek projecten op naam, pad of
                                       beschrijving
+
+  `projecten doctor`                  Controleer installatie,
+                                      configuratie, paden en shellintegratie
 
   `projecten help`                    Toon help en beschikbare commands
 
@@ -207,6 +217,8 @@ Voorbeeldstructuur:
       "path": "/srv/apps/MindAdmin",
       "description": "Server admin dashboard",
       "category": "Dashboard",
+      "favorite": false,
+      "lastOpenedAt": "2026-12-08T00:00:00.000Z",
       "createdAt": "2026-12-08T00:00:00.000Z",
       "updatedAt": "2026-12-08T00:00:00.000Z"
     }
@@ -404,6 +416,12 @@ Schrijf tests voor minimaal:
 -   Een geselecteerd pad wordt als zuivere output teruggegeven.
 -   Shellintegratie kan paden met spaties verwerken.
 -   `add`, `remove` en `uninstall` wijzigen nooit de huidige directory.
+-   Favorieten en recent gebruik worden opgeslagen en in het menu
+    overeenkomstig geordend.
+-   Het interactieve menu filtert op getypte tekst en toont beschikbare
+    categorie- en beschrijvingsmetadata.
+-   `projecten doctor` werkt zonder interactieve terminal en geeft een
+    foutcode terug wanneer gecontroleerde onderdelen niet in orde zijn.
 -   Herhaald installeren maakt geen dubbele shellconfiguratieregels.
 
 ## 10. Documentatie

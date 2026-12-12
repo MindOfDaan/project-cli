@@ -7,6 +7,26 @@ const markers = {
   end: '# <<< projecten shell integration <<<'
 };
 
+export async function getShellIntegrationStatus(shell, rootDir, env = process.env) {
+  if (!['bash', 'zsh'].includes(shell)) return { supported: false };
+  const home = env.HOME || env.USERPROFILE || os.homedir();
+  const configFile = shell === 'zsh' ? path.join(home, '.zshrc') : path.join(home, '.bashrc');
+  const scriptPath = path.join(rootDir, 'shell', `${shell}.sh`);
+  let config = '';
+  try { config = await fs.readFile(configFile, 'utf8'); }
+  catch (error) { if (error.code !== 'ENOENT') throw error; }
+  let scriptExists = true;
+  try { await fs.access(scriptPath); }
+  catch { scriptExists = false; }
+  return {
+    supported: true,
+    configFile,
+    scriptPath,
+    configured: config.includes(markers.start) && config.includes(markers.end),
+    scriptExists
+  };
+}
+
 export function detectShell(env = process.env) {
   const shell = path.basename(env.SHELL || '');
   if (shell === 'zsh') return 'zsh';
